@@ -1,0 +1,106 @@
+{{- if .Values.webhook.enabled }}
+{{- $secret := lookup "v1" "Secret" .Release.Namespace "rpe-admission-webhook-tls" }}
+{{- $ca := "" }}
+{{- $crt := "" }}
+{{- $key := "" }}
+{{- if and $secret (not .Values.webhook.rotateTLS) }}
+{{- $ca = index $secret.data "ca.crt" | default "" }}
+{{- $crt = index $secret.data "tls.crt" | default "" }}
+{{- $key = index $secret.data "tls.key" | default "" }}
+{{- if or (empty $ca) (empty $crt) (empty $key) }}
+{{- fail "Existing webhook TLS secret must contain ca.crt, tls.crt and tls.key. Set webhook.rotateTLS=true to replace it." }}
+{{- end }}
+{{- else }}
+{{- $authority := genCA "rpe-webhook-ca" 3650 }}
+{{- $cert := genSignedCert "rpe-admission-webhook.rpe-system.svc" nil (list "rpe-admission-webhook" "rpe-admission-webhook.rpe-system" "rpe-admission-webhook.rpe-system.svc" "rpe-admission-webhook.rpe-system.svc.cluster.local") 365 $authority }}
+{{- $ca = $authority.Cert | b64enc }}
+{{- $crt = $cert.Cert | b64enc }}
+{{- $key = $cert.Key | b64enc }}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: rpe-admission-webhook-tls
+type: kubernetes.io/tls
+data:
+  ca.crt: {{ $ca | quote }}
+  tls.crt: {{ $crt | quote }}
+  tls.key: {{ $key | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rpe-admission-webhook
+  labels: {app: rpe-admission-webhook, app.kubernetes.io/part-of: rpe}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: rpe-admission-webhook}
+  template:
+    metadata:
+      labels: {app: rpe-admission-webhook}
+      annotations:
+        checksum/tls: {{ $crt | sha256sum | quote }}
+    spec:
+      containers:
+        - name: webhook
+          image: {{ .Values.images.webhook | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          ports: [{containerPort: 8443, name: https}]
+          env:
+            - {name: SIDECAR_IMAGE, value: {{ .Values.images.sidecar | quote }}}
+            - {name: SIDECAR_IMAGE_PULL_POLICY, value: {{ .Values.imagePullPolicy | quote }}}
+            - {name: DEFAULT_INBOUND_MODE, value: redirect}
+            - {name: DEFAULT_OUTBOUND_PORTS, value: "80,8080"}
+            - {name: DEFAULT_DEADLINE_MS, value: "1000"}
+            - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ if not .Values.observability.enabled }}""{{ else if .Values.observability.collector.enabled }}"http://rpe-otel-collector.rpe-system:4318"{{ else }}"http://rpe-tempo.rpe-system:4318"{{ end }}}
+            - {name: POLICY_API_URL, value: "http://rpe-policy-api.rpe-system"}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8443, scheme: HTTPS}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 64Mi}
+          volumeMounts:
+            - {name: tls, mountPath: /tls, readOnly: true}
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: tls
+          secret: {secretName: rpe-admission-webhook-tls}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rpe-admission-webhook
+spec:
+  selector: {app: rpe-admission-webhook}
+  ports: [{port: 443, targetPort: 8443, name: https}]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: rpe-sidecar-injector
+webhooks:
+  - name: sidecar-injector.rpe.dev
+    admissionReviewVersions: [v1]
+    sideEffects: None
+    failurePolicy: {{ .Values.webhook.failurePolicy }}
+    reinvocationPolicy: Never
+    timeoutSeconds: 5
+    namespaceSelector:
+      matchLabels: {rpe-injection: enabled}
+    rules:
+      - operations: [CREATE]
+        apiGroups: [""]
+        apiVersions: [v1]
+        resources: [pods]
+    clientConfig:
+      service:
+        name: rpe-admission-webhook
+        namespace: rpe-system
+        path: /mutate
+      caBundle: {{ $ca | quote }}
+{{- end }}

@@ -124,13 +124,15 @@ Admin panel: Policies (roll out / restore) and **Rollouts** pages. Migration `00
 
 **Verified on the cluster (18 Oct 2026):** suites 60, 80, 90, 91, 92, 93 and 94 pass.
 
+**Helm chart (22 Dec 2026):** Initial `charts/rpe` implementation includes platform components, optional demo and observability, TLS generation, persistent PostgreSQL and migration Jobs. Helm lint and offline rendering tests pass. Fresh-cluster installation and the full e2e suite remain to be verified.
+
 **Next:**
 - (done 18 Oct 2026) joint policy delivery and the consistency demo (`C3-Status-and-Plan.md` section 2);
 - run the full e2e set and `e3-convergence.sh`, record E3 results;
 - regression halt using C4 health and admin revert (P3.4);
 - ordered rollout (P3.2);
 - the push/ConfigMap/poll study (P3.5);
-- the Helm chart (P2.5);
+- verify the Helm chart on a fresh kind cluster (P2.5);
 - the Istio comparison (E7). |
 | Proposal note | The budget section mentions Node.js. The plan uses Go (consistent with the existing webhook and controller-runtime). Node.js isn't a functional commitment |
 

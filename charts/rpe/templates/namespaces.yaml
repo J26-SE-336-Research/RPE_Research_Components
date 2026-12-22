@@ -1,0 +1,20 @@
+{{- if .Values.namespaces.create }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rpe-demo
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    app.kubernetes.io/part-of: rpe
+    rpe-injection: enabled
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rpe-e2e
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    app.kubernetes.io/part-of: rpe
+{{- end }}

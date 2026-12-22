@@ -1,0 +1,15 @@
+RPE is installed in rpe-system.
+
+Check the platform with
+  kubectl -n rpe-system get pods
+
+{{- if .Values.demo.enabled }}
+Check the demo with
+  kubectl -n rpe-demo get pods
+{{- end }}
+
+{{- if .Values.hub.enabled }}
+Open the console with
+  kubectl -n rpe-system port-forward svc/rpe-hub 8800:80
+Then visit http://localhost:8800
+{{- end }}

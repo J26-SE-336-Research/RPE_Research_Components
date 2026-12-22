@@ -1,0 +1,69 @@
+{{- if .Values.postgres.enabled }}
+{{- if and .Values.postgres.persistence (not .Values.postgres.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rpe-postgres-data
+  {{- if .Values.postgres.keepClaim }}
+  annotations:
+    helm.sh/resource-policy: keep
+  {{- end }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- if .Values.postgres.storageClass }}
+  storageClassName: {{ .Values.postgres.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.postgres.storageSize | quote }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rpe-postgres
+  labels: {app: rpe-postgres, app.kubernetes.io/part-of: rpe}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: rpe-postgres}
+  template:
+    metadata:
+      labels: {app: rpe-postgres}
+    spec:
+      containers:
+        - name: postgres
+          image: {{ .Values.images.postgres | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          ports: [{containerPort: 5432}]
+          env:
+            - {name: POSTGRES_USER, value: rpe}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ include "rpe.databaseSecret" . }}, key: password}}
+            - {name: POSTGRES_DB, value: rpe}
+          readinessProbe:
+            exec: {command: [pg_isready, -U, rpe, -d, rpe]}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+      volumes:
+        - name: data
+          {{- if .Values.postgres.persistence }}
+          persistentVolumeClaim:
+            claimName: {{ default "rpe-postgres-data" .Values.postgres.existingClaim | quote }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rpe-postgres
+spec:
+  selector: {app: rpe-postgres}
+  ports: [{port: 5432, targetPort: 5432}]
+{{- end }}

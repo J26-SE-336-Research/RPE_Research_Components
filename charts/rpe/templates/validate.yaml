@@ -1,0 +1,21 @@
+{{- if ne .Release.Namespace "rpe-system" }}
+{{- fail "Install this chart in the rpe-system namespace." }}
+{{- end }}
+{{- if and .Values.demo.enabled (not .Values.webhook.enabled) }}
+{{- fail "demo.enabled requires webhook.enabled for sidecar injection." }}
+{{- end }}
+{{- if and .Values.demo.enabled (not .Values.protocol.enabled) }}
+{{- fail "demo.enabled requires protocol.enabled for trail reporting." }}
+{{- end }}
+{{- if and .Values.operator.enabled (not .Values.redis.enabled) }}
+{{- fail "operator.enabled requires redis.enabled." }}
+{{- end }}
+{{- if and (not .Values.postgres.enabled) (empty .Values.database.existingSecret) }}
+{{- fail "Set database.existingSecret when using an external PostgreSQL server." }}
+{{- end }}
+{{- if and .Values.postgres.enabled (not (empty .Values.database.existingSecret)) }}
+{{- fail "Use database.existingSecret with postgres.enabled=false for an external database." }}
+{{- end }}
+{{- if not (has .Values.webhook.failurePolicy (list "Fail" "Ignore")) }}
+{{- fail "webhook.failurePolicy must be Fail or Ignore." }}
+{{- end }}

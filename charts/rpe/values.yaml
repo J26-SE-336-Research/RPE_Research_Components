@@ -1,0 +1,63 @@
+# The platform currently uses fixed service and namespace names.
+imagePullPolicy: IfNotPresent
+images:
+  webhook: rpe/admission-webhook:dev
+  sidecar: rpe/sidecar:dev
+  operator: rpe/operator:dev
+  postgres: postgres:16-alpine
+  redis: redis:7.4-alpine
+  protocol: rpe/protocol-service:dev
+  intelligence: rpe/intelligence:dev
+  hub: rpe/hub:dev
+  prometheus: prom/prometheus:v2.55.1
+  tempo: grafana/tempo:2.6.1
+  collector: otel/opentelemetry-collector:0.115.0
+  grafana: grafana/grafana:11.4.0
+  demo: rpe/demo-app:dev
+  curl: curlimages/curl:8.11.1
+webhook:
+  enabled: true
+  failurePolicy: Fail
+  rotateTLS: false
+operator:
+  enabled: true
+redis:
+  enabled: true
+postgres:
+  enabled: true
+  persistence: true
+  storageSize: 5Gi
+  storageClass: ""
+  existingClaim: ""
+  keepClaim: true
+database:
+  # Existing secret must contain password and database-url.
+  existingSecret: ""
+  password: rpe-dev-password
+  jdbcUrl: jdbc:postgresql://rpe-postgres.rpe-system:5432/rpe
+protocol:
+  enabled: true
+intelligence:
+  enabled: true
+hub:
+  enabled: true
+  # Development credentials. Replace for shared installations.
+  users: "admin:admin:admin,sre:sre:sre,viewer:viewer:viewer"
+  sessionSecret: "rpe-dev-session-secret-change-me"
+controlToken:
+  # Existing secret must contain token. Otherwise the chart creates one.
+  existingSecret: ""
+observability:
+  enabled: true
+  collector:
+    enabled: false
+  grafana:
+    enabled: false
+    adminPassword: "rpe-dev-grafana-change-me"
+demo:
+  enabled: true
+  traffic: true
+  e2eClient: true
+namespaces:
+  # Creates rpe-demo and rpe-e2e. The release namespace is rpe-system.
+  create: true

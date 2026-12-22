@@ -1,0 +1,5 @@
+.git/
+hack/
+tests/
+__pycache__/
+*.pyc
